@@ -9,7 +9,7 @@ and RemoteFM1 on the Ableton Move).
 | [TESTING.md](TESTING.md) | a worked example (Felucca 1.8.2, run for real) and the test checklist for the browser and the Move |
 | [RFM1-FORMAT.md](RFM1-FORMAT.md) | the file byte for byte: container, sections, manifest, exports, imports, allowed WebAssembly |
 | [HOST-ABI.md](HOST-ABI.md) | the `fm1core` interface a firmware's host build implements |
-| [CAPABILITIES.md](CAPABILITIES.md) | the optional extras: skin, labels, readouts, Move takeover, engine parameters, cpu2, audio in and out, Fantasy CFW, screen reader; and which host honours which |
+| [CAPABILITIES.md](CAPABILITIES.md) | the optional extras: skin, labels, readouts, Move takeover, engine parameters, cpu2, audio in and out, wide screens, Fantasy CFW, screen reader; and which host honours which |
 | [METADATA.md](METADATA.md) | `RemoteFM1Metadata.json`: your card, skin, labels and target release |
 | [RFM1M.md](RFM1M.md) | the Move's compiled `.rfm1m`, and how to build it from your `.rfm1` |
 | [CATALOG-POLICY.md](CATALOG-POLICY.md) | how anyone asks for a firmware to be listed, updates, removals, hosted-only |

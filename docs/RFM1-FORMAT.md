@@ -85,8 +85,9 @@ about an unknown custom section and about licence sections not numbered 0..n (VS
 | `built_by` | string | no | what built it: `FM1VST <ver> (<commit>) fm1_add_rfm1, emcc <ver>` or `fm1-base <commit> tools/build.py --rfm1, emcc <ver>` | VST `cmake/FM1Rfm1.cmake`; BASE `tools/build.py` |
 | `memory_mib` | number | no | must equal the module's memory size | VST `tools/rfm1_check.py` |
 | `glue_url` | string | no | the build glue at a commit. Listed by IOS §4, **not written by the current tools** | IOS §4; VST `tools/rfm1_pack.py` |
-| `wants` | array of strings | no | host capabilities the module uses where a host has them: `rd1`, `tk1`, `ep1`, `cpu2`, `ain1`. Informative: hosts ignore names they don't know. The checker requires the name when the matching exports are there | VST `docs/RFM1.md`, `tools/rfm1_check.py` |
+| `wants` | array of strings | no | host capabilities the module uses where a host has them: `rd1`, `tk1`, `ep1`, `cpu2`, `ain1`, `fb1`. Informative: hosts ignore names they don't know. The checker requires the name when the matching exports are there | VST `docs/RFM1.md`, `tools/rfm1_check.py` |
 | `takeover` | object | no | `{"name": "…", "claims": [...]}`, only with `tk1` | VST `docs/RFM1-TAKEOVER.md` §3 |
+| `screens` | array of `[w, h]` | no; with `fb1` | the screen sizes the module draws, best first: 240 ≤ w ≤ 480, 240 ≤ h ≤ 320, h ≤ w, `[240, 240]` included, at most 8 | [CAPABILITIES.md](CAPABILITIES.md#wide-screens-fb1); RemoteFM1Android issue 4 |
 | `virtual` | boolean | no | `true` marks a Fantasy CFW (host-only) | VST `docs/VIRTUAL-CARTS.md` |
 | `needs` | array of strings | no | with `virtual`: capabilities the module cannot run without (`fs1`) | VST `docs/VIRTUAL-CARTS.md` |
 | `folders` | object | no | with `virtual`: shared-folder access, e.g. `audio=r`, `data=rw` | VST `docs/VIRTUAL-CARTS.md` |
@@ -129,7 +130,7 @@ function pointers through an interpreter (IOS §2). The signatures are the ones 
 Optional exports, each described in [CAPABILITIES.md](CAPABILITIES.md): `rfm1_labels_epoch`, `rfm1_label` (live
 labels); `rfm1_readout` (rd1); `rfm1_tk`, `rfm1_tk_input`, `rfm1_tk_state` (tk1); `rfm1_ep`, `rfm1_ep_set`,
 `rfm1_ep_watch` (ep1); `rfm1_cpu2`, `rfm1_c1_stack`, `rfm1_c1_call` (cpu2); `rfm1_audio_in`, `rfm1_audio_in_info`
-(ain1); `rfm1_audio_out_info`, `rfm1_audio_out` (aout1). Hosts ignore exports they don't know, including a
+(ain1); `rfm1_audio_out_info`, `rfm1_audio_out` (aout1); `rfm1_fb`, `rfm1_fb_resize` (fb1). Hosts ignore exports they don't know, including a
 toolchain's own (`emscripten_stack_*`, `__indirect_function_table`) (IOS §1).
 
 The host calls every export from one thread at a time (IOS §2). The descriptor's parameter functions are not
