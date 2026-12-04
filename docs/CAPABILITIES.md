@@ -286,7 +286,8 @@ typedef struct {
 
 **The host:**
 
-- Reads the record after each `rfm1_frame` / `rfm1_idle`: with bit 0 set it shows `width × height` pixels from
+- Reads the record after each `rfm1_frame` / `rfm1_idle` through a fresh `rfm1_fb()` call (a firmware may fill the
+  record in that call, as Felucca Unleashed 0.39 does): with bit 0 set it shows `width × height` pixels from
   `px_addr` (rows `stride` apart) and watches `writes`; with bit 0 clear it shows the panel's `lcd` as always.
 - Calls `rfm1_fb_resize` only between calls, from the thread that drives the firmware, and only with an entry of
   `screens`.
