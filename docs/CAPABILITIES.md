@@ -17,6 +17,7 @@ define, the firmware-side macros compile to nothing, so **the FM-1 device image 
 | `ep1` | `FM1_HOST_EP1=1` | `core-api/rfm1_ep.h` |
 | `cpu2` | `FM1CORE_RFM1_CPU2=1` | `core-glue/common/rfm1_cpu2.h` |
 | `ain1` | — | the core's own audio-in hook (VST `docs/VIRTUAL-CARTS.md` §8) |
+| `fb1` | — | the firmware's own wide renderer and the record below (no FM1VST support yet) |
 
 `rfm1_check.py` enforces the pairing: a capability's exports must be all there or none, and its name must be in
 `wants` exactly when they are (VST `tools/rfm1_check.py`).
@@ -37,6 +38,7 @@ name in the host's source; the Move from its README and code). "—" means no su
 | Second core `cpu2` | runs inline | runs inline | runs inline | on its own thread (since 0.1.0) |
 | Audio input `ain1` | yes | yes | yes | yes |
 | More outputs `aout1` | — | yes (the AUv3's extra buses) | — | — |
+| Wide screens `fb1` | — (in development) | — | — | — (mirrors 240 × 240) |
 | Fantasy CFW | yes | yes | yes | yes |
 | Screen reader protocol | — | — | — | yes (since 0.1.2) |
 | Working memory (states) | — | — | — | yes (since 0.4.0), host-side |
@@ -218,6 +220,90 @@ them on a computer. RemoteFM1's AUv3 has Main 1-2 and Out 3-4 … 9-10 (IOS `doc
 (channels 3..n for the next `rfm1_audio`: `frames` frames of `n − 2` int16, zeroed by the host, the firmware adds into
 it at the master's scale). The host asks once after init and calls it right before each `rfm1_audio` (after
 `rfm1_audio_in`). Not checked by `rfm1_check.py`.
+
+## Wide screens (`fb1`)
+
+**What the user gets:** a firmware whose screen is wider than the FM-1's 240 × 240, up to 480 × 320, wherever a host
+has room for it: the display grows into a rectangle in the host's faceplate and in its Screen view. Everywhere else
+(a host without `fb1`, a real FM-1, a firmware's screen mirrored to an FM-1 or a Move) the same firmware draws its
+ordinary 240 × 240 screen.
+
+**Status:** specified 2026-12; proposed in RemoteFM1Android issue 4, whose author's Felucca Unleashed v0.37 is the
+first firmware to use it. Hosts add it in this order: remotefm1.com, then the iOS and Android apps, then FM1VST
+(which shows such firmwares at 240 × 240 until then). `rfm1_check.py` does not check it yet.
+
+**Opt in:** `fb1` in the manifest's `wants`, the two exports below, and a `screens` list in the manifest:
+
+```json
+"wants": ["fb1"],
+"screens": [[480, 272], [400, 240], [240, 240]]
+```
+
+`screens` lists the sizes the firmware draws, **best first**. Each entry is `[width, height]` with 240 ≤ width ≤ 480,
+240 ≤ height ≤ 320 and height ≤ width (wide or square; no tall screens). `[240, 240]` must be in the list. At most 8
+entries, no duplicates. A host skips entries outside those limits. If the exports are there but `screens` is missing,
+a host uses `[[max_w, max_h], [240, 240]]` from the record.
+
+**Exports** (both or none):
+
+| Export | Params → results | Meaning |
+| --- | --- | --- |
+| `rfm1_fb` | () → ptr | the address of the record below; valid from `rfm1_init` on and the same for the module's life |
+| `rfm1_fb_resize` | (w, h) → i32 | the host asks for a size from `screens`. 1: done, the record says the new size and the next frame draws at it; 0: refused, nothing changed |
+
+**The record** (`rfm1_fb1_t`, 40 bytes, little-endian u32 fields):
+
+| Offset | Field | Meaning |
+| --- | --- | --- |
+| 0 | magic | `0x31424652` ("RFB1") |
+| 4 | version | 1 |
+| 8 | max_w | the widest the firmware draws (≤ 480) |
+| 12 | max_h | the tallest (≤ 320) |
+| 16 | width | the size in use; 240 at boot |
+| 20 | height | the size in use; 240 at boot |
+| 24 | stride | pixels from one row to the next (≥ width) |
+| 28 | px_addr | the wide buffer: `height` rows of `stride` RGB565 pixels, big-endian like `fm1panel_t.lcd` |
+| 32 | writes | moves whenever the wide buffer changed (as `lcd_writes` does for the panel) |
+| 36 | flags | bit 0: the wide buffer is in use. Clear: the screen is the panel's `lcd` |
+
+```c
+#define RFM1_FB1_MAGIC   0x31424652u  /* "RFB1" */
+#define RFM1_FB1_VERSION 1u
+typedef struct {
+    uint32_t magic, version, max_w, max_h, width, height, stride, px_addr, writes, flags;
+} rfm1_fb1_t;
+```
+
+**The firmware:**
+
+- Boots at 240 × 240, drawing into the panel's `lcd` with flag bit 0 clear, exactly as without `fb1`. So a host that
+  never calls `rfm1_fb_resize` (or doesn't know `fb1`) sees an ordinary firmware.
+- Changes size only when the host asks. On `rfm1_fb_resize(w, h)` with a size from its `screens`: sets `width`,
+  `height`, `stride`, `px_addr` and the flag (bit 0 set for any size but 240 × 240), returns 1, and draws the whole
+  screen at the new size by the next `rfm1_frame`. Any other size: returns 0.
+- Back at 240 × 240 it draws into the panel's `lcd` again and clears bit 0.
+- The controls mean the same at every size; the size changes only the picture.
+
+**The host:**
+
+- Reads the record after each `rfm1_frame` / `rfm1_idle`: with bit 0 set it shows `width × height` pixels from
+  `px_addr` (rows `stride` apart) and watches `writes`; with bit 0 clear it shows the panel's `lcd` as always.
+- Calls `rfm1_fb_resize` only between calls, from the thread that drives the firmware, and only with an entry of
+  `screens`.
+- **Picks the size for each view:** the first entry of `screens` that the view's display shows with at least one
+  device pixel per firmware pixel across; if none fits, 240 × 240. A view change (Full, Screen, a phone turned on its
+  side) asks again.
+- **Asks for 240 × 240 while the screen is mirrored** to a real FM-1 (the user's FM-1 as the panel) or to a Move, and
+  for anything else that takes 240 × 240 frames. Frames that still arrive wide in between are scaled into 240 × 240,
+  centred on black.
+- Draws the display as a rectangle with the square display's bezel, padding and radii (RemoteFM1IOS
+  `design/canvas/`, the "Fantasy CFW screens" boards). Pixel-exact (a whole multiple of the size) when that is
+  within 8 % of the room, as for 240 × 240.
+- Doesn't save the size in a state: after loading one, it asks again.
+- Catalog tiles and thumbnails stay square: a wide screenshot is centred on black.
+
+**Test:** load the firmware in a host without `fb1` (it must look and work as before), then at each entry of
+`screens`.
 
 ## Fantasy CFW (`virtual`, `fs1`)
 
